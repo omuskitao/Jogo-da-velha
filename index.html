@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Jogo da Velha — Fluxo (anti-velha)</title>
+  <style>
+    :root {
+      --bg: #0f1220;
+      --bg-2: #12162a;
+      --card: rgba(255,255,255,0.06);
+      --muted: rgba(255,255,255,0.65);
+      --line: rgba(255,255,255,0.15);
+      --x: #7dd3fc; /* azul suave */
+      --o: #f0abfc; /* lilás suave */
+      --win: #a7f3d0; /* verde menta */
+      --ring: rgba(255,255,255,0.25);
+      --shadow: 0 10px 30px rgba(0,0,0,0.35);
+      --radius: 24px;
+      --gap: 14px;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, Noto Sans, Helvetica, Arial, "Apple Color Emoji", "Segoe UI Emoji";
+      background: radial-gradient(1200px 800px at 80% -10%, #2a2e52 0%, transparent 60%),
+                  radial-gradient(1200px 800px at -10% 110%, #2b3d4f 0%, transparent 60%),
+                  var(--bg);
+      color: white;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    .wrap {
+      width: min(92vw, 680px);
+      display: grid;
+      gap: 18px;
+    }
+
+    .card {
+      background: linear-gradient(180deg, rgba(255,255,255,0.08), rgba(255,255,255,0.02));
+      border: 1px solid rgba(255,255,255,0.09);
+      backdrop-filter: blur(10px);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 16px;
+    }
+
+    .header {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .title {
+      font-weight: 700;
+      letter-spacing: 0.3px;
+      opacity: 0.95;
+    }
+
+    .turn {
+      display: inline-grid;
+      grid-auto-flow: column;
+      gap: 10px;
+      align-items: center;
+      padding: 6px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.08);
+    }
+
+    .pill {
+      font-weight: 700;
+      padding: 8px 14px;
+      border-radius: 999px;
+      letter-spacing: .4px;
+      transition: transform .2s ease, background .2s ease, color .2s ease, box-shadow .2s ease;
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,0.06);
+      opacity: .85;
+    }
+    .pill[data-active="true"] { opacity: 1; transform: translateY(-1px); }
+    .pill.x { color: var(--x); }
+    .pill.o { color: var(--o); }
+    .pill[data-active="true"].x { background: rgba(125,211,252,0.12); box-shadow: inset 0 0 0 1px rgba(125,211,252,0.25), 0 6px 20px rgba(125,211,252,0.2); }
+    .pill[data-active="true"].o { background: rgba(240,171,252,0.12); box-shadow: inset 0 0 0 1px rgba(240,171,252,0.25), 0 6px 20px rgba(240,171,252,0.2); }
+
+    .board {
+      position: relative;
+      aspect-ratio: 1 / 1;
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: var(--gap);
+      padding: var(--gap);
+      border-radius: calc(var(--radius) + 6px);
+      background: linear-gradient(180deg, rgba(255,255,255,0.07), rgba(255,255,255,0.03));
+      border: 1px solid rgba(255,255,255,0.08);
+      box-shadow: var(--shadow);
+      touch-action: manipulation; /* melhor resposta para toques rápidos */
+    }
+
+    .cell {
+      position: relative;
+      display: grid;
+      place-items: center;
+      border-radius: 20px;
+      background: rgba(255,255,255,0.04);
+      border: 1px solid var(--line);
+      cursor: pointer;
+      transition: transform .15s ease, background .2s ease, border-color .2s ease, box-shadow .2s ease;
+      outline: none;
+      min-height: 90px; /* confort touch */
+    }
+    @media (min-width: 640px) { .cell { min-height: 120px; } }
+
+    .cell:hover, .cell:focus-visible {
+      background: rgba(255,255,255,0.07);
+      border-color: rgba(255,255,255,0.25);
+      box-shadow: inset 0 0 0 1px var(--ring), 0 8px 24px rgba(0,0,0,0.25);
+      transform: translateY(-2px);
+    }
+
+    .mark {
+      font-size: clamp(2.4rem, 10vw, 5rem);
+      font-weight: 900;
+      line-height: 1;
+      filter: drop-shadow(0 6px 22px rgba(0,0,0,0.35));
+      transform: scale(0.9);
+      opacity: 0;
+      transition: transform .18s ease, opacity .18s ease;
+    }
+    .mark.show { transform: scale(1); opacity: 1; }
+    .mark.x { color: var(--x); }
+    .mark.o { color: var(--o); }
+
+    .pulse {
+      position: absolute; inset: -2px;
+      border-radius: inherit;
+      border: 2px solid var(--ring);
+      opacity: 0; transform: scale(0.92);
+      pointer-events: none;
+      transition: opacity .25s ease, transform .25s ease;
+    }
+    .cell:active .pulse { opacity: 1; transform: scale(1); }
+
+    .footer {
+      display: grid;
+      grid-template-columns: 1fr auto auto;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .status { color: var(--muted); letter-spacing: .3px; }
+    .status strong { color: white; }
+
+    .btn {
+      appearance: none;
+      border: 1px solid rgba(255,255,255,0.14);
+      background: linear-gradient(180deg, rgba(255,255,255,0.12), rgba(255,255,255,0.05));
+      color: white;
+      padding: 10px 14px;
+      border-radius: 14px;
+      font-weight: 700;
+      letter-spacing: .4px;
+      cursor: pointer;
+      transition: transform .15s ease, filter .2s ease, background .2s ease, box-shadow .2s ease;
+      box-shadow: var(--shadow);
+    }
+    .btn:hover { transform: translateY(-1px); }
+    .btn:active { transform: translateY(0); filter: brightness(0.98); }
+
+    .btn.secondary { background: linear-gradient(180deg, rgba(255,255,255,0.08), rgba(255,255,255,0.03)); }
+
+    .toast {
+      position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
+      background: rgba(0,0,0,0.4);
+      border: 1px solid rgba(255,255,255,0.12);
+      color: white; padding: 10px 14px; border-radius: 12px; font-weight: 600;
+      opacity: 0; pointer-events: none; transition: opacity .25s ease, transform .25s ease;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(-4px); }
+
+    /* Winning line overlay */
+    .win-line {
+      position: absolute; left: 50%; top: 50%;
+      width: 0; height: 6px; background: var(--win); border-radius: 999px;
+      box-shadow: 0 8px 24px rgba(167,243,208,0.35);
+      transform-origin: center left; transform: translate(-50%, -50%) rotate(0deg) scaleX(0);
+      transition: transform .35s cubic-bezier(.2,.8,.2,1);
+    }
+    .win-line.show { transform: translate(-50%, -50%) rotate(var(--deg)) scaleX(1); }
+
+    /* Disappear animation for the oldest mark */
+    .fade-out { animation: fadeOut .28s ease forwards; }
+    @keyframes fadeOut {
+      to { transform: scale(0.75); opacity: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap" role="application" aria-label="Jogo da Velha com regra anti-empate">
+    <div class="header card">
+      <div class="title">Jogo da Velha — <span style="opacity:.7">Fluxo</span></div>
+      <div class="turn" aria-live="polite" aria-atomic="true">
+        <div class="pill x" id="pillX" data-active="true">Jogador X</div>
+        <div class="pill o" id="pillO" data-active="false">Jogador O</div>
+      </div>
+    </div>
+
+    <div class="board" id="board" aria-label="Tabuleiro 3 por 3">
+      <!-- 9 células -->
+    </div>
+
+    <div class="footer card">
+      <div class="status" id="status" aria-live="polite" aria-atomic="true">
+        Vez de <strong>X</strong>. Toque em um espaço vazio.
+      </div>
+      <button class="btn secondary" id="undoBtn" title="Desfazer última jogada" disabled>Desfazer</button>
+      <button class="btn" id="resetBtn" title="Reiniciar partida">Nova partida</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    // ======= Estado =======
+    const boardEl = document.getElementById('board');
+    const statusEl = document.getElementById('status');
+    const pillX = document.getElementById('pillX');
+    const pillO = document.getElementById('pillO');
+    const resetBtn = document.getElementById('resetBtn');
+    const undoBtn = document.getElementById('undoBtn');
+    const toastEl = document.getElementById('toast');
+
+    const WINS = [
+      [0,1,2],[3,4,5],[6,7,8], // linhas
+      [0,3,6],[1,4,7],[2,5,8], // colunas
+      [0,4,8],[2,4,6]          // diagonais
+    ];
+
+    let state;
+    let history; // histórico de jogadas para Undo
+
+    function initialState() {
+      return {
+        board: Array(9).fill(null),
+        turn: 'X',
+        movesX: [], // índices em ordem de jogada
+        movesO: [],
+        winner: null,
+        lock: false // trava quando fim de jogo
+      }
+    }
+
+    function init() {
+      state = initialState();
+      history = [];
+      boardEl.innerHTML = '';
+
+      for (let i=0; i<9; i++) {
+        const btn = document.createElement('button');
+        btn.className = 'cell';
+        btn.setAttribute('data-index', i);
+        btn.setAttribute('aria-label', `célula ${i+1}`);
+        btn.addEventListener('click', () => onCell(i));
+        btn.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && !state.lock) { e.preventDefault(); onCell(i); } });
+
+        const pulse = document.createElement('span');
+        pulse.className = 'pulse';
+        btn.appendChild(pulse);
+
+        const mark = document.createElement('div');
+        mark.className = 'mark';
+        btn.appendChild(mark);
+
+        boardEl.appendChild(btn);
+      }
+
+      updateUI();
+      clearWinLine();
+      undoBtn.disabled = true;
+    }
+
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      setTimeout(() => toastEl.classList.remove('show'), 1600);
+    }
+
+    function setTurnUI() {
+      pillX.dataset.active = String(state.turn === 'X');
+      pillO.dataset.active = String(state.turn === 'O');
+      statusEl.innerHTML = `Vez de <strong>${state.turn}</strong>. Toque em um espaço vazio.`;
+    }
+
+    function onCell(i) {
+      if (state.lock) return;
+      if (state.board[i]) { showToast('Esse espaço já está ocupado.'); return; }
+
+      const current = state.turn;
+      const other = current === 'X' ? 'O' : 'X';
+
+      // Registrar para Undo
+      history.push(JSON.parse(JSON.stringify(state)));
+      undoBtn.disabled = false;
+
+      // Coloca marca
+      state.board[i] = current;
+      (current === 'X' ? state.movesX : state.movesO).push(i);
+
+      // Atualiza UI imediata
+      placeMark(i, current);
+
+      // Se excedeu 3 jogadas do jogador atual, remove a mais antiga
+      const moves = current === 'X' ? state.movesX : state.movesO;
+      if (moves.length > 3) {
+        const oldest = moves.shift();
+        state.board[oldest] = null;
+        removeMark(oldest);
+      }
+
+      // Checa vitória após resolver remoção
+      const win = checkWin(state.board);
+      if (win) {
+        state.winner = current;
+        state.lock = true;
+        drawWinLine(win);
+        statusEl.innerHTML = `Vitória de <strong>${current}</strong>!`;
+        showToast('Fim de jogo — temos um vencedor!');
+        return;
+      }
+
+      // Troca turno
+      state.turn = other;
+      setTurnUI();
+    }
+
+    function undo() {
+      if (!history.length) return;
+      const prev = history.pop();
+      state = prev;
+      // rebuild UI from state
+      for (let i=0;i<9;i++) {
+        const cell = boardEl.children[i];
+        const markEl = cell.querySelector('.mark');
+        markEl.className = 'mark';
+        markEl.textContent = '';
+        if (state.board[i] === 'X' || state.board[i] === 'O') {
+          markEl.textContent = state.board[i];
+          markEl.classList.add(state.board[i].toLowerCase(), 'show');
+        }
+      }
+      clearWinLine();
+      updateUI();
+      if (!history.length) undoBtn.disabled = true;
+    }
+
+    function updateUI() {
+      setTurnUI();
+    }
+
+    function placeMark(index, player) {
+      const cell = boardEl.children[index];
+      const markEl = cell.querySelector('.mark');
+      markEl.textContent = player;
+      markEl.classList.add(player.toLowerCase());
+      requestAnimationFrame(() => markEl.classList.add('show'));
+    }
+
+    function removeMark(index) {
+      const cell = boardEl.children[index];
+      const markEl = cell.querySelector('.mark');
+      markEl.classList.remove('show');
+      markEl.classList.add('fade-out');
+      setTimeout(() => {
+        markEl.className = 'mark';
+        markEl.textContent = '';
+      }, 280);
+    }
+
+    function checkWin(b) {
+      for (const [a, c, d] of WINS) {
+        if (b[a] && b[a] === b[c] && b[a] === b[d]) return [a,c,d];
+      }
+      return null;
+    }
+
+    // ===== Linha vencedora =====
+    let winLineEl;
+    function clearWinLine() {
+      if (winLineEl) { winLineEl.remove(); winLineEl = null; }
+    }
+
+    function drawWinLine([a,b,c]) {
+      clearWinLine();
+      winLineEl = document.createElement('div');
+      winLineEl.className = 'win-line';
+
+      // Calcular ângulo e comprimento com base nos índices (grid 3x3)
+      const map = {
+        '0,1,2': 0,
+        '3,4,5': 0,
+        '6,7,8': 0,
+        '0,3,6': 90,
+        '1,4,7': 90,
+        '2,5,8': 90,
+        '0,4,8': 45,
+        '2,4,6': -45
+      };
+      const key = `${a},${b},${c}`;
+      const deg = map[key] ?? 0;
+
+      // Comprimento relativo para cobrir o grid interno (3 células + 2 gaps)
+      // Usaremos scaleX(1) para animar; a largura real é definida via CSS transform origin.
+      winLineEl.style.setProperty('--deg', deg + 'deg');
+
+      // Adiciona e dispara animação
+      boardEl.appendChild(winLineEl);
+      requestAnimationFrame(() => winLineEl.classList.add('show'));
+    }
+
+    // ===== Controles =====
+    resetBtn.addEventListener('click', init);
+    undoBtn.addEventListener('click', undo);
+
+    // Inicializa
+    init();
+  </script>
+</body>
+</html>
